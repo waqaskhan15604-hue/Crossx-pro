@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<title>CrossX PRO — Order Book Arbitrage Scanner</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111a2b;--panel2:#0c1423;--line:#24334c;--muted:#91a2bb;--text:#edf4ff;--green:#25d695;--red:#ff647c;--blue:#69a9ff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#12213a 0,#080d18 55%);color:var(--text);font:14px/1.45 Inter,system-ui,Arial,sans-serif}
+.wrap{max-width:1180px;margin:auto;padding:18px}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.brand{font-size:22px;font-weight:850;letter-spacing:.4px}.brand span{color:var(--green)}.sub{color:var(--muted);font-size:12px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:7px 11px;color:var(--muted);font-size:12px}
+.panel{background:linear-gradient(160deg,#131f33,#0e1727);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 10px 30px #0003}
+h2{font-size:15px;margin:0 0 12px}.controls{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:10px}
+label{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}input,select,button{font:inherit}
+input,select{width:100%;background:#091221;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:11px;outline:none}
+input:focus,select:focus{border-color:var(--blue)}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
+button{border:0;border-radius:9px;padding:11px 16px;background:var(--green);color:#04140e;font-weight:800;cursor:pointer}
+button.secondary{background:#1b2a42;color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.55;cursor:wait}
+.exchanges{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.exchange{background:#0a1424;border:1px solid var(--line);padding:8px 11px;border-radius:9px;color:#dbe8fa;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#0a1424;border:1px solid var(--line);border-radius:12px;padding:12px}.stat small{color:var(--muted)}.stat strong{display:block;font-size:20px;margin-top:5px}
+.status{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;margin-top:12px}.dot{width:8px;height:8px;border-radius:50%;background:#64748b}.dot.ok{background:var(--green)}.dot.bad{background:var(--red)}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:820px}th,td{text-align:left;padding:11px 9px;border-bottom:1px solid #24334c;font-size:12px;white-space:nowrap}th{color:var(--muted);font-weight:600}td strong{font-size:13px}.good{color:var(--green)}.badtext{color:var(--red)}.muted{color:var(--muted)}.tag{padding:4px 7px;border-radius:6px;background:#12372e;color:var(--green);font-weight:700}.tag.warn{background:#3a202b;color:#ff9baa}
+.note{font-size:12px;color:var(--muted);line-height:1.6}.foot{font-size:11px;color:#788aa5;padding:4px 2px 20px}
+@media(max-width:760px){.wrap{padding:12px}.controls{grid-template-columns:1fr 1fr}.controls .wide{grid-column:1/-1}.stats{grid-template-columns:1fr 1fr}.brand{font-size:19px}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header class="top"><div><div class="brand">CrossX <span>PRO</span></div><div class="sub">ORDER-BOOK DEPTH ARBITRAGE SCANNER</div></div><div class="pill">SPOT · PUBLIC MARKET DATA · NO AUTO-TRADING</div></header>
+ <section class="panel">
+  <h2>Scanner settings</h2>
+  <div class="controls">
+   <div class="wide"><label>Trading pairs (comma-separated, same quote currency)</label><input id="pairs" value="BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT" spellcheck="false"></div>
+   <div><label>Trade size (quote currency)</label><input id="size" type="number" min="1" step="1" value="500"></div>
+   <div><label>Minimum net profit (%)</label><input id="minProfit" type="number" min="0" step=".1" value="1"></div>
+   <div><label>Refresh interval</label><select id="interval"><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option><option value="30">30 seconds</option></select></div>
+   <div><label>Order-book depth levels</label><select id="levels"><option>20</option><option selected>100</option><option>500</option></select></div>
+  </div>
+  <div class="exchanges"><span class="exchange">✓ Binance</span><span class="exchange">✓ MEXC</span><span class="exchange">✓ Bitget</span><span class="exchange">✓ WazirX</span></div>
+  <div class="actions"><button id="scan">Scan now</button><button class="secondary" id="auto">Start auto-scan</button><button class="secondary" id="clear">Clear results</button></div>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">Ready. Press Scan now to request live order books.</span></div>
+ </section>
+ <section class="stats">
+  <div class="stat"><small>Pairs checked</small><strong id="pairsCount">0</strong></div>
+  <div class="stat"><small>Order books received</small><strong id="booksCount">0</strong></div>
+  <div class="stat"><small>Executable routes</small><strong id="routesCount">0</strong></div>
+  <div class="stat"><small>Best net profit</small><strong id="bestProfit">—</strong></div>
+ </section>
+ <section class="panel" style="margin-top:14px">
+  <h2>Executable opportunities <span class="muted" style="font-weight:400">· depth-simulated</span></h2>
+  <div class="tablewrap"><table><thead><tr><th>Pair</th><th>Buy at</th><th>Sell at</th><th>Buy VWAP</th><th>Sell VWAP</th><th>Filled qty</th><th>Net profit</th><th>Net ROI</th><th>Depth</th></tr></thead><tbody id="results"><tr><td colspan="9" class="muted">No scan results yet.</td></tr></tbody></table></div>
+ </section>
+ <section class="panel">
+  <h2>Exchange connectivity</h2><div id="exchangeStatus" class="note">No requests made yet.</div>
+ </section>
+ <section class="panel">
+  <h2>How this scanner decides a route</h2>
+  <div class="note">It consumes the buy exchange's ask levels and sell exchange's bid levels for your chosen quote-currency budget, calculates volume-weighted average prices (VWAP), estimates fees on both legs, and only lists routes whose simulated net ROI meets your threshold. It rejects routes where either side lacks enough depth for the requested size. The scanner compares identical base/quote pairs only; it does not compare USDT prices with INR prices.</div>
+ </section>
+ <div class="foot">Important: public order-book snapshots are indicative, can be delayed or change before you trade, and do not guarantee fills. API access may be blocked by exchange CORS policies or rate limits in a browser. GitHub Pages hosts this front-end only; it cannot securely store exchange secrets or run a private trading engine.</div>
+</div>
+<script>
+const EXCHANGES=["Binance","MEXC","Bitget","WazirX"];
+const booksByPair=new Map();let timer=null,busy=false;
+const $=id=>document.getElementById(id);
+const feeDefaults={Binance:0.10,MEXC:0.10,Bitget:0.10,WazirX:0.20};
+function pairParts(pair){const quotes=["USDT","USDC","BUSD","BTC","ETH","INR","BNB"];for(const q of quotes){if(pair.endsWith(q)&&pair.length>q.length)return [pair.slice(0,-q.length),q]}return [pair.slice(0,-4),pair.slice(-4)]}
+function endpoint(exchange,pair,levels){
+ const [base,quote]=pairParts(pair);
+ if(exchange==="Binance")return `https://data-api.binance.vision/api/v3/depth?symbol=${pair}&limit=${levels}`;
+ if(exchange==="MEXC")return `https://api.mexc.com/api/v3/depth?symbol=${pair}&limit=${levels}`;
+ if(exchange==="Bitget")return `https://api.bitget.com/api/v3/market/orderbook?category=SPOT&symbol=${pair}&limit=${levels}`;
+ return `https://api.wazirx.com/sapi/v1/depth?symbol=${(base+quote).toLowerCase()}&limit=${Math.min(levels,1000)}`;
+}
+function normalize(exchange,j){
+ if(exchange==="Bitget"){if(j.code!=="00000"||!j.data)throw Error(j.msg||"Bitget returned no book");return {asks:j.data.a||[],bids:j.data.b||[],time:Number(j.data.ts||j.requestTime||Date.now())}}
+ if(!j.asks||!j.bids)throw Error(j.msg||j.message||"No order book returned");
+ return {asks:j.asks,bids:j.bids,time:Number(j.lastUpdateAt||j.E||Date.now())};
+}
+async function getBook(exchange,pair,levels){
+ const response=await fetch(endpoint(exchange,pair,levels),{cache:"no-store"});
+ if(!response.ok)throw Error(`HTTP ${response.status}`);
+ return normalize(exchange,await response.json());
+}
+function buyWithQuote(asks,budget){
+ let spent=0,qty=0;
+ for(const [ps,qs] of asks){const p=+ps,q=+qs;if(!(p>0&&q>0))continue;const take=Math.min(q,(budget-spent)/p);if(take<=0)break;spent+=take*p;qty+=take;if(spent>=budget-1e-8)break}
+ return {spent,qty,complete:spent>=budget*.999};
+}
+function sellForQty(bids,qtyWanted){
+ let proceeds=0,qty=0;
+ for(const [ps,qs] of bids){const p=+ps,q=+qs;if(!(p>0&&q>0))continue;const take=Math.min(q,qtyWanted-qty);if(take<=0)break;proceeds+=take*p;qty+=take;if(qty>=qtyWanted-1e-10)break}
+ return {proceeds,qty,complete:qty>=qtyWanted*.999};
+}
+function simulate(pair,buyName,buyBook,sellName,sellBook,budget){
+ const buy=buyWithQuote(buyBook.asks,budget);if(!buy.complete||!buy.qty)return null;
+ const sell=sellForQty(sellBook.bids,buy.qty);if(!sell.complete)return null;
+ const buyFee=feeDefaults[buyName]/100,sellFee=feeDefaults[sellName]/100;
+ const totalCost=buy.spent*(1+buyFee),netRevenue=sell.proceeds*(1-sellFee);
+ const profit=netRevenue-totalCost,roi=profit/totalCost*100;
+ return {pair,buyName,sellName,buyVwap:buy.spent/buy.qty,sellVwap:sell.proceeds/sell.qty,qty:buy.qty,profit,roi,buyDepth:buyBook.asks.length,sellDepth:sellBook.bids.length};
+}
+function fmt(n,d=4){return Number(n).toLocaleString(undefined,{maximumFractionDigits:d,minimumFractionDigits:0})}
+function render(routes){
+ const body=$("results");if(!routes.length){body.innerHTML='<tr><td colspan="9" class="muted">No routes passed the depth and net-profit filters. This is not an error: there may be no qualifying opportunity.</td></tr>';return}
+ body.innerHTML=routes.map(r=>`<tr><td><strong>${r.pair}</strong></td><td>${r.buyName}</td><td>${r.sellName}</td><td>${fmt(r.buyVwap,8)}</td><td>${fmt(r.sellVwap,8)}</td><td>${fmt(r.qty,8)}</td><td class="${r.profit>0?'good':'badtext'}">${fmt(r.profit,4)}</td><td class="good"><strong>${fmt(r.roi,3)}%</strong></td><td><span class="tag">${r.buyDepth}/${r.sellDepth} lvls</span></td></tr>`).join("");
+}
+async function scan(){
+ if(busy)return;busy=true;$("scan").disabled=true;$("dot").className="dot";$("status").textContent="Fetching public order books…";
+ const pairs=[...new Set($("pairs").value.toUpperCase().split(",").map(x=>x.trim()).filter(Boolean))];
+ const budget=Number($("size").value),threshold=Number($("minProfit").value),levels=Number($("levels").value);
+ if(!pairs.length||!(budget>0)||!(threshold>=0)){setStatus("Check pairs, trade size and profit threshold.",false);busy=false;$("scan").disabled=false;return}
+ booksByPair.clear();let received=0;const errors={};const routes=[];
+ for(const pair of pairs){
+  const results=await Promise.all(EXCHANGES.map(async ex=>{try{const b=await getBook(ex,pair,levels);received++;return [ex,b]}catch(e){errors[ex]=(errors[ex]||0)+1;return [ex,null,e.message]}}));
+  const books=Object.fromEntries(results.filter(x=>x[1]).map(x=>[x[0],x[1]]));booksByPair.set(pair,books);
+  for(const buyName of EXCHANGES)for(const sellName of EXCHANGES){if(buyName===sellName||!books[buyName]||!books[sellName])continue;
+   const r=simulate(pair,buyName,books[buyName],sellName,books[sellName],budget);if(r&&r.roi>=threshold)routes.push(r);
+  }
+ }
+ routes.sort((a,b)=>b.roi-a.roi);render(routes);
+ $("pairsCount").textContent=pairs.length;$("booksCount").textContent=received;$("routesCount").textContent=routes.length;$("bestProfit").textContent=routes.length?fmt(routes[0].roi,3)+"%":"—";
+ const details=EXCHANGES.map(ex=>`${ex}: ${errors[ex]?errors[ex]+" request(s) failed":"no errors"}`).join(" · ");
+ $("exchangeStatus").textContent=details;
+ setStatus(`Scan finished at ${new Date().toLocaleTimeString()}. ${received}/${pairs.length*4} order books received.`,received>0);
+ busy=false;$("scan").disabled=false;
+}
+function setStatus(msg,ok){$("status").textContent=msg;$("dot").className="dot "+(ok?"ok":"bad")}
+$("scan").addEventListener("click",scan);
+$("auto").addEventListener("click",()=>{if(timer){clearInterval(timer);timer=null;$("auto").textContent="Start auto-scan";setStatus("Auto-scan stopped.",true)}else{scan();timer=setInterval(scan,Number($("interval").value)*1000);$("auto").textContent="Stop auto-scan";setStatus("Auto-scan enabled. Requests repeat at selected interval.",true)}});
+$("clear").addEventListener("click",()=>{render([]);$("pairsCount").textContent="0";$("booksCount").textContent="0";$("routesCount").textContent="0";$("bestProfit").textContent="—";$("exchangeStatus").textContent="Cleared."});
+</script>
+</body>
+</html>
